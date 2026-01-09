@@ -1,0 +1,411 @@
+{
+  "name": "Invoice Processing Extronio",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "triggerOn": "specificFolder",
+        "folderToWatch": {
+          "__rl": true,
+          "value": "=",
+          "mode": "id"
+        },
+        "event": "fileCreated",
+        "options": {}
+      },
+      "id": "5403e435-00c4-4552-985f-43d388deb70f",
+      "name": "New Invoice in Google Drive",
+      "type": "n8n-nodes-base.googleDriveTrigger",
+      "typeVersion": 1,
+      "position": [
+        -576,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.id }}"
+        },
+        "options": {}
+      },
+      "id": "baff55cf-f84d-4b78-95e3-5efc33c74aa5",
+      "name": "Download Invoice PDF",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        -352,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://extronio.com/api/v1/documents/upload",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {}
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "=filename",
+              "value": "={{ $json.filename }}"
+            },
+            {
+              "name": "fileContent",
+              "value": "={{ $json.fileContent }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "2c178438-e3ed-4307-9138-3aca3cb0ab59",
+      "name": "Extronio - Extract Invoice Data",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        320,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\n\nconst secret = $vars.WEBHOOK_SECRET;\nconst timestamp = $input.first().json.headers[\"x-extronio-timestamp\"]\nconst signature = $input.first().json.headers[\"x-extronio-signature\"]\nconst body = JSON.stringify($input.first().json.body);\n\nconst signedPayload = `${timestamp}.${body}`;\n\nconst computedSignature = crypto\n  .createHmac('sha256', secret)\n  .update(signedPayload)\n  .digest('hex');\n\nreturn [\n  { json: { valid: computedSignature === signature, body, filename: $input.first().json.body.filename.replace(/\\.[^/.]+$/, \".json\")} }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -352,
+        304
+      ],
+      "id": "c719c2ef-71a1-4f20-87d2-bd760257e2c9",
+      "name": "Validate secret"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "b302483c-3de0-4172-98b5-63b46f7d0e9d",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -576,
+        304
+      ],
+      "id": "959095ba-ec42-4617-adf9-fbdf07d0760f",
+      "name": "Webhook",
+      "webhookId": "b302483c-3de0-4172-98b5-63b46f7d0e9d"
+    },
+    {
+      "parameters": {
+        "operation": "binaryToPropery",
+        "destinationKey": "fileContent",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        -128,
+        0
+      ],
+      "id": "d2913095-7bf8-4ab9-80a7-c3a10629bea2",
+      "name": "base64"
+    },
+    {
+      "parameters": {
+        "mode": "combineBySql",
+        "query": "SELECT input1.*, input2.name AS filename\nFROM input1\nCROSS JOIN input2;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        96,
+        80
+      ],
+      "id": "41f48ad5-eb00-45af-a0c8-85df0bbd59d2",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "operation": "createFromText",
+        "content": "={{ $json.body }}",
+        "name": "={{ $json.filename }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "1KNTz_rApk_6uio1cfl0fTnQta9rIamw5",
+          "mode": "list",
+          "cachedResultName": "invoices",
+          "cachedResultUrl": "https://drive.google.com/drive/folders/1KNTz_rApk_6uio1cfl0fTnQta9rIamw5"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        96,
+        304
+      ],
+      "id": "74fe96b9-3a18-487c-aff4-e3a5188fa58c",
+      "name": "save parsed response"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "6155dac6-50cd-47b7-93bc-4b3d2626fd77",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -128,
+        304
+      ],
+      "id": "5e6c9d41-23b9-4e77-900b-6754102db157",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "content": "## Automated Invoice Processing with Extronio\n\nThis workflow automates invoice data extraction using two trigger methods:\n\n**Google Drive Trigger**\n- Monitors a specific Google Drive folder for new invoice PDFs\n- Automatically downloads and processes new files\n\n**Webhook Trigger**\n- Receives invoice processing results from Extronio API\n- Validates webhook signatures for security\n- Saves extracted data back to Google Drive\n\n**Key Features:**\n- Secure webhook validation using HMAC SHA-256\n- Automatic file format conversion (PDF to base64)\n- Structured data extraction via Extronio API\n- Results saved as JSON files in Google Drive",
+        "height": 580,
+        "width": 400,
+        "color": 4
+      },
+      "id": "3b28974d-8fd9-4e78-aa02-b36d4fd3e30c",
+      "name": "Workflow Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -1728,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Google Drive Processing Path\n\n**Trigger:** New file detected in monitored folder\n\n**Steps:**\n1. Download PDF from Google Drive\n2. Convert binary data to base64\n3. Merge filename with file content\n4. Send to Extronio API for extraction\n\n**Note:** Configure the Google Drive folder ID in the trigger node",
+        "height": 292,
+        "width": 360,
+        "color": 2
+      },
+      "id": "b814b23c-36f5-4137-a4f9-1cabb3165830",
+      "name": "Google Drive Trigger Path",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -720,
+        -256
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Webhook Processing Path\n\n**Trigger:** Extronio sends processed invoice data\n\n**Steps:**\n1. Receive webhook POST request\n2. Validate signature using WEBHOOK_SECRET\n3. Check if signature is valid\n4. Save JSON response to Google Drive\n\n**Security:** Uses HMAC SHA-256 signature validation to ensure requests are authentic",
+        "height": 292,
+        "width": 360,
+        "color": 3
+      },
+      "id": "32c0f554-0a02-4094-bf5b-4637b300f6dc",
+      "name": "Webhook Path",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -880,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Setup Instructions\n\n**Required Configuration:**\n\n1. **Google Drive Credentials**\n   - Connect your Google account\n   - Select the folder to monitor for new invoices\n   - Select the folder where processed JSON files will be saved\n\n2. **Extronio API Credentials**\n   - Add Bearer Auth credentials with your Extronio API key\n   - Get your API key from https://extronio.com\n\n3. **Webhook Secret**\n   - Create an environment variable named WEBHOOK_SECRET\n   - Use the secret provided by Extronio for signature validation\n\n4. **Webhook URL**\n   - Copy the webhook URL from the Webhook node\n   - Configure it in your Extronio account settings",
+        "height": 588,
+        "width": 420,
+        "color": 5
+      },
+      "id": "d0c7ed1d-2fed-4904-8b97-53277f77b6c5",
+      "name": "Setup Instructions",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -1264,
+        -304
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "New Invoice in Google Drive": {
+      "main": [
+        [
+          {
+            "node": "Download Invoice PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Invoice PDF": {
+      "main": [
+        [
+          {
+            "node": "base64",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Validate secret": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate secret",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "base64": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Extronio - Extract Invoice Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "save parsed response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false
+  },
+  "versionId": "6b0dccdf-ba38-4ff1-b8a6-452606e2ab7c",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "617f47a7ecb1a47c6ca0a8bdacb6d32e00330154d260751ff850d80d4409145a"
+  },
+  "id": "nE1rymWzFMTjdtoQ",
+  "tags": [
+    {
+      "updatedAt": "2025-12-26T11:34:05.135Z",
+      "createdAt": "2025-12-26T11:34:05.135Z",
+      "id": "5JX2OmHO9oJliPR7",
+      "name": "Invoice Processing"
+    },
+    {
+      "updatedAt": "2025-12-26T11:32:12.661Z",
+      "createdAt": "2025-12-26T11:32:12.661Z",
+      "id": "8P8BanN9NS2dx1OJ",
+      "name": "Extronio.com"
+    },
+    {
+      "updatedAt": "2025-12-26T11:34:33.871Z",
+      "createdAt": "2025-12-26T11:34:33.871Z",
+      "id": "Cm0hObnQcBgwakUU",
+      "name": "AI Invoice Processing"
+    },
+    {
+      "updatedAt": "2025-12-26T11:34:55.214Z",
+      "createdAt": "2025-12-26T11:34:55.214Z",
+      "id": "VDgvY2WPM9u1Ogzm",
+      "name": "AI Summarization"
+    },
+    {
+      "updatedAt": "2025-12-26T11:34:17.333Z",
+      "createdAt": "2025-12-26T11:34:17.333Z",
+      "id": "WRJ9FGnWNafFDNvb",
+      "name": "OCR"
+    },
+    {
+      "updatedAt": "2025-12-26T11:36:19.458Z",
+      "createdAt": "2025-12-26T11:36:19.458Z",
+      "id": "cdhDS5A2FRMDXTMq",
+      "name": "Multimodal AI"
+    }
+  ]
+}
